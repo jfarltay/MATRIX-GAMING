@@ -34,16 +34,18 @@ jobs:
         run: |
           gradle --no-daemon assembleDebug
           test -s app/build/outputs/apk/debug/app-debug.apk
-      - name: Build ARMSX2 universal ARM64 APK
-        working-directory: ARMSX2
+      - name: Build ARMSX2 Android ARM64 APK
+        working-directory: ARMSX2/platforms/android
         run: |
-          chmod +x tools/build-universal-page-apk.sh
-          ./tools/build-universal-page-apk.sh "$GITHUB_WORKSPACE/ARMSX2-universal-arm64.apk"
-          test -s "$GITHUB_WORKSPACE/ARMSX2-universal-arm64.apk"
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleGithubDebug
+          mkdir -p "$GITHUB_WORKSPACE/ARMSX2-output"
+          find app/build/outputs/apk -type f -name '*.apk' -size +1M -print -exec cp {} "$GITHUB_WORKSPACE/ARMSX2-output/ARMSX2-Android-ARM64.apk" \;
+          test -s "$GITHUB_WORKSPACE/ARMSX2-output/ARMSX2-Android-ARM64.apk"
       - name: Verify APK outputs
         run: |
-          ls -lh MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk ARMSX2-universal-arm64.apk
-          file MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk ARMSX2-universal-arm64.apk
+          ls -lh MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk ARMSX2-output/ARMSX2-Android-ARM64.apk
+          file MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk ARMSX2-output/ARMSX2-Android-ARM64.apk
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
