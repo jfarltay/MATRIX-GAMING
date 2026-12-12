@@ -28,7 +28,7 @@ jobs:
         uses: android-actions/setup-android@v4
       - name: Install Android build tools
         run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.31.6"
       - name: Build MATRIX GAMING
         working-directory: MATRIX_GAMING_5.43
         run: |
