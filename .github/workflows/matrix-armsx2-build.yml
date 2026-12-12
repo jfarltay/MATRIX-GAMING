@@ -13,32 +13,35 @@ jobs:
     steps:
       - name: Checkout MATRIX GAMING
         uses: actions/checkout@v4
-      - name: Checkout ARMSX2 source
+      - name: Checkout ARMSX2 source with dependencies
         uses: actions/checkout@v4
         with:
           repository: ARMSX2/ARMSX2
           ref: master
           path: ARMSX2
+          submodules: recursive
+          fetch-depth: 0
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
       - name: Install Android build tools
         run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.31.6"
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
       - name: Build MATRIX GAMING
         working-directory: MATRIX_GAMING_5.43
         run: |
-          gradle --no-daemon assembleDebug
+          gradle --no-daemon --parallel assembleDebug
           test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Build ARMSX2 Android ARM64 APK
         working-directory: ARMSX2/platforms/android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleGithubDebug
+          ./gradlew --no-daemon --parallel :app:assembleGithubDebug
           mkdir -p "$GITHUB_WORKSPACE/ARMSX2-output"
           find app/build/outputs/apk -type f -name '*.apk' -size +1M -print -exec cp {} "$GITHUB_WORKSPACE/ARMSX2-output/ARMSX2-Android-ARM64.apk" \;
           test -s "$GITHUB_WORKSPACE/ARMSX2-output/ARMSX2-Android-ARM64.apk"
