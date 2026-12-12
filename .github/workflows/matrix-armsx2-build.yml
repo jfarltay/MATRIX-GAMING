@@ -7,21 +7,21 @@ on:
       - 'MATRIX_GAMING_5.43/**'
 permissions:
   contents: read
+concurrency:
+  group: matrix-armsx2-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  build-matrix:
+    name: Build MATRIX GAMING APK
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout MATRIX GAMING
         uses: actions/checkout@v4
-      - name: Checkout ARMSX2 source with dependencies
-        uses: actions/checkout@v4
         with:
-          repository: ARMSX2/ARMSX2
-          ref: master
-          path: ARMSX2
-          submodules: recursive
-          fetch-depth: 0
-      - name: Set up Java
+          fetch-depth: 1
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -30,31 +30,66 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
       - name: Install Android build tools
-        run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
       - name: Build MATRIX GAMING
         working-directory: MATRIX_GAMING_5.43
         run: |
-          gradle --no-daemon --parallel assembleDebug
+          gradle --no-daemon assembleDebug
           test -s app/build/outputs/apk/debug/app-debug.apk
-      - name: Build ARMSX2 Android ARM64 APK
+          mkdir -p "$GITHUB_WORKSPACE/MATRIX-output"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/MATRIX-output/MATRIX-GAMING-5.43-debug.apk"
+          ls -lh "$GITHUB_WORKSPACE/MATRIX-output/MATRIX-GAMING-5.43-debug.apk"
+      - name: Upload MATRIX GAMING APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MATRIX-GAMING-5.43-APK
+          path: MATRIX-output/MATRIX-GAMING-5.43-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  build-armsx2:
+    name: Build ARMSX2 Android ARM64 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout ARMSX2 source with Git submodules
+        uses: actions/checkout@v4
+        with:
+          repository: ARMSX2/ARMSX2
+          ref: master
+          path: ARMSX2
+          submodules: recursive
+          fetch-depth: 1
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+      - name: Install Android NDK and CMake
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
+      - name: Diagnose shader dependencies
+        working-directory: ARMSX2
+        run: |
+          echo "Checking shaderc dependency directories"
+          find platforms/android/app/src/main/cpp/3rdparty/shaderc/third_party -maxdepth 2 -type d 2>/dev/null | sort || true
+          echo "Checking Git submodule state"
+          git submodule status --recursive || true
+      - name: Build ARMSX2
         working-directory: ARMSX2/platforms/android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --parallel :app:assembleGithubDebug
+          ./gradlew --no-daemon :app:assembleGithubDebug
           mkdir -p "$GITHUB_WORKSPACE/ARMSX2-output"
           find app/build/outputs/apk -type f -name '*.apk' -size +1M -print -exec cp {} "$GITHUB_WORKSPACE/ARMSX2-output/ARMSX2-Android-ARM64.apk" \;
           test -s "$GITHUB_WORKSPACE/ARMSX2-output/ARMSX2-Android-ARM64.apk"
-      - name: Verify APK outputs
-        run: |
-          ls -lh MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk ARMSX2-output/ARMSX2-Android-ARM64.apk
-          file MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk ARMSX2-output/ARMSX2-Android-ARM64.apk
-      - name: Upload build artifacts
+      - name: Upload ARMSX2 APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MATRIX-GAMING-and-ARMSX2-ARM64
-          path: |
-            MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk
-            ARMSX2-output/ARMSX2-Android-ARM64.apk
-          if-no-files-found: error
+          name: ARMSX2-Android-ARM64-APK
+          path: ARMSX2-output/ARMSX2-Android-ARM64.apk
+          if-no-files-found: warn
           retention-days: 14
