@@ -68,8 +68,22 @@ jobs:
           cache: gradle
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-      - name: Install Android NDK and CMake
-        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
+      - name: Install Android SDK, NDK and CMake
+        run: sdkmanager --install "platforms;android-35" "platforms;android-37" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
+      - name: Disable optional Foojay toolchain resolver in CI
+        working-directory: ARMSX2/platforms/android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("settings.gradle.kts")
+          s = p.read_text()
+          pattern = r'\nplugins\s*\{\s*id\("org\.gradle\.toolchains\.foojay-resolver-convention"\)\s*version\s*"1\.0\.0"\s*\}\s*'
+          s2, n = re.subn(pattern, "\n", s, count=1)
+          if n != 1:
+              raise SystemExit("Expected optional Foojay resolver block was not found exactly once")
+          p.write_text(s2)
+          PY
       - name: Diagnose shader dependencies
         working-directory: ARMSX2
         run: |
