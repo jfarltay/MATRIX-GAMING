@@ -52,6 +52,6 @@ jobs:
           name: MATRIX-GAMING-and-ARMSX2-ARM64
           path: |
             MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk
-            ARMSX2-universal-arm64.apk
+            ARMSX2-output/ARMSX2-Android-ARM64.apk
           if-no-files-found: error
           retention-days: 14
