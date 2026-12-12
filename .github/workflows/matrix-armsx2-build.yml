@@ -1,0 +1,55 @@
+name: MATRIX GAMING + ARMSX2 Android Build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/matrix-armsx2-build.yml'
+      - 'MATRIX_GAMING_5.43/**'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout MATRIX GAMING
+        uses: actions/checkout@v4
+      - name: Checkout ARMSX2 source
+        uses: actions/checkout@v4
+        with:
+          repository: ARMSX2/ARMSX2
+          ref: master
+          path: ARMSX2
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+      - name: Install Android build tools
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Build MATRIX GAMING
+        working-directory: MATRIX_GAMING_5.43
+        run: |
+          gradle --no-daemon assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Build ARMSX2 universal ARM64 APK
+        working-directory: ARMSX2
+        run: |
+          chmod +x tools/build-universal-page-apk.sh
+          ./tools/build-universal-page-apk.sh "$GITHUB_WORKSPACE/ARMSX2-universal-arm64.apk"
+          test -s "$GITHUB_WORKSPACE/ARMSX2-universal-arm64.apk"
+      - name: Verify APK outputs
+        run: |
+          ls -lh MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk ARMSX2-universal-arm64.apk
+          file MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk ARMSX2-universal-arm64.apk
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MATRIX-GAMING-and-ARMSX2-ARM64
+          path: |
+            MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk
+            ARMSX2-universal-arm64.apk
+          if-no-files-found: error
+          retention-days: 14
