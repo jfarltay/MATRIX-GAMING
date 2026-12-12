@@ -1,0 +1,30 @@
+name: MATRIX GAMING 5.43 Android APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'MATRIX_GAMING_5.43/**'
+      - '.github/workflows/matrix-gaming-543.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build debug APK
+        working-directory: MATRIX_GAMING_5.43
+        run: |
+          gradle --version
+          gradle --no-daemon assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MATRIX-GAMING-5.43-debug
+          path: MATRIX_GAMING_5.43/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
