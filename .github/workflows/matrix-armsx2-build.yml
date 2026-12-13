@@ -39,8 +39,8 @@ jobs:
         uses: android-actions/setup-android@v4
       - name: Install Android SDK, NDK and CMake
         run: |
-          sdkmanager --list --channel=3 | grep -F "platforms;android-37" || true
-          sdkmanager --install --channel=3 "platforms;android-37" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
+          sdkmanager --list --channel=3 | grep -F "platforms;android-37.2" || true
+          sdkmanager --install --channel=3 "platforms;android-37.2" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
       - name: Integrate MATRIX home screen into the ARMSX2 application
         run: |
           python3 - <<'PY'
