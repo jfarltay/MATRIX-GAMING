@@ -1,4 +1,4 @@
-name: MATRIX GAMING + ARMSX2 Android Build
+name: MATRIX GAMING + ARMSX2 Unified Android Build
 on:
   workflow_dispatch:
   push:
@@ -8,51 +8,20 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: matrix-armsx2-${{ github.ref }}
+  group: matrix-armsx2-unified-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-matrix:
-    name: Build MATRIX GAMING APK
+  build-unified:
+    name: Build one MATRIX GAMING APK with embedded ARMSX2
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 120
     steps:
       - name: Checkout MATRIX GAMING
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-      - name: Install Android build tools
-        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
-      - name: Build MATRIX GAMING
-        working-directory: MATRIX_GAMING_5.43
-        run: |
-          gradle --no-daemon assembleDebug
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          mkdir -p "$GITHUB_WORKSPACE/MATRIX-output"
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/MATRIX-output/MATRIX-GAMING-5.43-debug.apk"
-          ls -lh "$GITHUB_WORKSPACE/MATRIX-output/MATRIX-GAMING-5.43-debug.apk"
-      - name: Upload MATRIX GAMING APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MATRIX-GAMING-5.43-APK
-          path: MATRIX-output/MATRIX-GAMING-5.43-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-
-  build-armsx2:
-    name: Build ARMSX2 Android ARM64 APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - name: Checkout ARMSX2 source with Git submodules
+      - name: Checkout ARMSX2 source and submodules
         uses: actions/checkout@v4
         with:
           repository: ARMSX2/ARMSX2
@@ -60,16 +29,63 @@ jobs:
           path: ARMSX2
           submodules: recursive
           fetch-depth: 1
-      - name: Set up Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - name: Set up Android SDK
+      - name: Set up Android SDK, NDK and CMake
         uses: android-actions/setup-android@v4
       - name: Install Android SDK, NDK and CMake
-        run: sdkmanager --install "platforms;android-35" "platforms;android-37" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
+        run: sdkmanager --install "platforms;android-37" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
+      - name: Integrate MATRIX home screen into the ARMSX2 application
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          matrix = Path("MATRIX_GAMING_5.43/app/src/main/java/com/matrix/gaming/MainActivity.java").read_text()
+          matrix = matrix.replace("public class MainActivity extends Activity", "public class MatrixHomeActivity extends Activity")
+          matrix = matrix.replace("((MainActivity)getContext())", "((MatrixHomeActivity)getContext())")
+          target = Path("ARMSX2/platforms/android/app/src/main/java/com/matrix/gaming/MatrixHomeActivity.java")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(matrix)
+          icon_src = Path("MATRIX_GAMING_5.43/app/src/main/res/drawable/ic_matrix_launcher.xml")
+          icon_dst = Path("ARMSX2/platforms/android/app/src/main/res/drawable/ic_matrix_launcher.xml")
+          icon_dst.parent.mkdir(parents=True, exist_ok=True)
+          icon_dst.write_text(icon_src.read_text())
+          manifest = Path("ARMSX2/platforms/android/app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text()
+          launcher = re.compile(r'\s*<intent-filter>\s*<action android:name="android.intent.action.MAIN"\s*/>\s*<category android:name="android.intent.category.LAUNCHER"\s*/>\s*<category android:name="android.intent.category.GAME"\s*/>\s*</intent-filter>', re.S)
+          xml, count = launcher.subn("", xml, count=1)
+          if count != 1:
+              raise SystemExit("Could not locate exactly one upstream launcher filter")
+          app = '<application'
+          if app not in xml:
+              raise SystemExit("Application element not found")
+          activity = '''
+                  <activity
+                      android:name="com.matrix.gaming.MatrixHomeActivity"
+                      android:exported="true"
+                      android:screenOrientation="landscape"
+                      android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
+                      android:theme="@style/Theme.ARMSX2">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                          <category android:name="android.intent.category.GAME" />
+                      </intent-filter>
+                  </activity>
+          '''
+          xml = xml.replace(app, app, 1)
+          marker = '        <meta-data android:name="android.app.game_mode"'
+          if marker not in xml:
+              raise SystemExit("Manifest insertion marker not found")
+          xml = xml.replace(marker, activity + "\n" + marker, 1)
+          xml = xml.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@drawable/ic_matrix_launcher"')
+          xml = xml.replace('android:roundIcon="@mipmap/ic_launcher_round"', 'android:roundIcon="@drawable/ic_matrix_launcher"')
+          manifest.write_text(xml)
+          PY
       - name: Disable optional Foojay toolchain resolver in CI
         working-directory: ARMSX2/platforms/android
         run: |
@@ -79,31 +95,37 @@ jobs:
           p = Path("settings.gradle.kts")
           s = p.read_text()
           pattern = r'\nplugins\s*\{\s*id\("org\.gradle\.toolchains\.foojay-resolver-convention"\)\s*version\s*"1\.0\.0"\s*\}\s*'
-          s2, n = re.subn(pattern, "\n", s, count=1)
+          s2, n = re.subn(pattern, "\\n", s, count=1)
           if n != 1:
               raise SystemExit("Expected optional Foojay resolver block was not found exactly once")
           p.write_text(s2)
           PY
-      - name: Diagnose shader dependencies
+      - name: Check native dependency checkout
         working-directory: ARMSX2
         run: |
-          echo "Checking shaderc dependency directories"
-          find platforms/android/app/src/main/cpp/3rdparty/shaderc/third_party -maxdepth 2 -type d 2>/dev/null | sort || true
-          echo "Checking Git submodule state"
-          git submodule status --recursive || true
-      - name: Build ARMSX2
+          git submodule status --recursive
+          test -d platforms/android/app/src/main/cpp
+          test -d platforms/android/app/src/main/jniLibs
+      - name: Build unified APK
         working-directory: ARMSX2/platforms/android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleGithubDebug
-          mkdir -p "$GITHUB_WORKSPACE/ARMSX2-output"
-          find app/build/outputs/apk -type f -name '*.apk' -size +1M -print -exec cp {} "$GITHUB_WORKSPACE/ARMSX2-output/ARMSX2-Android-ARM64.apk" \;
-          test -s "$GITHUB_WORKSPACE/ARMSX2-output/ARMSX2-Android-ARM64.apk"
-      - name: Upload ARMSX2 APK
-        if: always()
+          ./gradlew --no-daemon :app:assembleGithubDebug -Parmsx2.applicationId=com.matrix.gaming -Parmsx2.appLabel="MATRIX GAMING"
+          APK=$(find app/build/outputs/apk -type f -name '*.apk' -size +1M | head -n 1)
+          test -n "$APK"
+          mkdir -p "$GITHUB_WORKSPACE/MATRIX-output"
+          cp "$APK" "$GITHUB_WORKSPACE/MATRIX-output/MATRIX-GAMING-ARMSX2-unified-debug.apk"
+          ls -lh "$GITHUB_WORKSPACE/MATRIX-output/MATRIX-GAMING-ARMSX2-unified-debug.apk"
+      - name: Verify APK package and embedded native libraries
+        run: |
+          APK="$GITHUB_WORKSPACE/MATRIX-output/MATRIX-GAMING-ARMSX2-unified-debug.apk"
+          aapt dump badging "$APK" | grep -E "package: name='com.matrix.gaming'|application-label:'MATRIX GAMING'"
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/.*\.so' | head -n 20
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/'
+      - name: Upload single unified APK
         uses: actions/upload-artifact@v4
         with:
-          name: ARMSX2-Android-ARM64-APK
-          path: ARMSX2-output/ARMSX2-Android-ARM64.apk
-          if-no-files-found: warn
+          name: MATRIX-GAMING-ARMSX2-UNIFIED-APK
+          path: MATRIX-output/MATRIX-GAMING-ARMSX2-unified-debug.apk
+          if-no-files-found: error
           retention-days: 14
