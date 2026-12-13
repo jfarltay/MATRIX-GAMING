@@ -7,6 +7,9 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.graphics.*;
 import android.content.Context;
+import android.content.Intent;
+import android.app.AlertDialog;
+import android.widget.Toast;
 import android.view.MotionEvent;
 import java.util.Random;
 
@@ -17,6 +20,36 @@ public class MainActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().getDecorView().setSystemUiVisibility(5894 | 1024 | 512 | 4096);
         setContentView(new MatrixHome(this));
+    }
+
+    void openSection(int index) {
+        String[] titles = {"Home","Tools","Games","World","PS2","Friends","Trophies","Media"};
+        String[] details = {
+            "MATRIX GAMING home screen.",
+            "Tools: app settings, display options and controller setup.",
+            "Games: your local game library. Add games from device storage.",
+            "World: MATRIX project information and update status.",
+            "PS2: launch the integrated ARMSX2 emulator.",
+            "Friends: local player profiles and multiplayer information.",
+            "Trophies: achievements tracked by supported games.",
+            "Media: browse screenshots and videos saved on your device."
+        };
+        if (index == 4) {
+            try {
+                Intent intent = new Intent();
+                intent.setClassName(getPackageName(), "com.armsx2.Main");
+                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                startActivity(intent);
+            } catch (Exception e) {
+                Toast.makeText(this, "PS2 engine is not integrated in this build yet.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(titles[index])
+            .setMessage(details[index])
+            .setPositiveButton("OK", null)
+            .show();
     }
 
     static class MatrixHome extends View {
@@ -95,6 +128,7 @@ public class MainActivity extends Activity {
                 float dx=e.getX()-downX;
                 if(Math.abs(dx)>35)selected=Math.max(0,Math.min(names.length-1,selected+(dx<0?1:-1)));
                 else{float left=getWidth()*.10f,gap=getWidth()*.105f;int n=Math.round((e.getX()-left)/gap);if(n>=0&&n<names.length)selected=n;}
+                ((MainActivity)getContext()).openSection(selected);
                 invalidate();return true;
             }
             return true;
